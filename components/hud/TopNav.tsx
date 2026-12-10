@@ -40,10 +40,12 @@ export function TopNav({ userName, userEmail, sessionReady, onRankSpot, accountM
   return (
     <header className="glass topnav">
       <div className="topnav__brand">
-        <span className="logo" aria-hidden="true" />
+        <span className="logo" aria-hidden="true">
+          🏙️
+        </span>
         <div>
-          <p className="topnav__title">CrumbTrail</p>
-          <p className="topnav__tagline">Your New York food diary</p>
+          <p className="topnav__title">CityDiary</p>
+          <p className="topnav__tagline">Your New York, one place at a time</p>
         </div>
       </div>
 

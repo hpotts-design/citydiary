@@ -3,8 +3,9 @@ import type { ReactNode } from 'react';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'CrumbTrail',
-  description: 'Your New York food diary, built as a 3D city.',
+  title: 'CityDiary',
+  description: 'Your New York diary as a 3D city: rank food spots, save memories and photos, and compare with friends.',
+  applicationName: 'CityDiary',
 };
 
 export const viewport: Viewport = {
