@@ -1,5 +1,5 @@
-import { createClient, type RealtimePostgresChangesPayload } from '@supabase/supabase-js';
-import type { Database, RankedPlace, Ranking } from '../types/citydiary';
+import { createClient } from '@supabase/supabase-js';
+import type { Database, Memory, RankedPlace, Ranking } from '../types/citydiary';
 
 // NEXT_PUBLIC_ values are inlined into the browser bundle by Next.js.
 // Only the publishable (anon) key belongs here; RLS protects the data.
@@ -49,21 +49,20 @@ export async function saveScores(userId: string, scores: ReadonlyArray<{ placeId
 }
 
 /**
- * Live ranking changes. Pass a userId to follow one person's list.
- * Returns a function that unsubscribes.
+ * Live changes on a table (Supabase Realtime postgres_changes). onReady fires
+ * once the channel is subscribed. Returns a function that unsubscribes.
  */
-export function subscribeToRankings(
-  onChange: (payload: RealtimePostgresChangesPayload<Ranking>) => void,
-  userId?: string,
+export function subscribeToTable(
+  table: 'rankings' | 'memories',
+  onChange: () => void,
+  onReady?: () => void,
 ): () => void {
   const channel = supabase
-    .channel(`rankings:${userId ?? 'all'}:${Math.random().toString(36).slice(2)}`)
-    .on<Ranking>(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'rankings', ...(userId ? { filter: `user_id=eq.${userId}` } : {}) },
-      onChange,
-    )
-    .subscribe();
+    .channel(`${table}:${Math.random().toString(36).slice(2)}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table }, onChange)
+    .subscribe((status) => {
+      if (status === 'SUBSCRIBED') onReady?.();
+    });
   return () => {
     void supabase.removeChannel(channel);
   };
@@ -160,4 +159,60 @@ export async function sendMagicLink(email: string, displayName?: string): Promis
 export async function signOut(): Promise<void> {
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
+}
+
+// ---------------------------------------------------------------------------
+// Memories (notes and photos on any place)
+// ---------------------------------------------------------------------------
+
+export const MEMORY_BUCKET = 'memories';
+export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'] as const;
+
+export function photoUrl(path: string): string {
+  return supabase.storage.from(MEMORY_BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
+/** Add a place that holds memories (not a ranked food spot). */
+export async function addMemoryPlace(
+  userId: string,
+  spot: { name: string; neighborhood: string | null },
+  cell: { grid_x: number; grid_z: number },
+): Promise<{ placeId: string }> {
+  const { data, error } = await supabase
+    .from('places')
+    .insert({ created_by: userId, kind: 'place', name: spot.name, neighborhood: spot.neighborhood, ...cell })
+    .select('id')
+    .single();
+  if (error) throw error;
+  return { placeId: data.id };
+}
+
+/** Save a memory: a note, a photo, or both. The photo is uploaded first. */
+export async function addMemory(userId: string, placeId: string, body: string | null, photo: File | null): Promise<Memory> {
+  let photoPath: string | null = null;
+  if (photo) {
+    if (!(PHOTO_TYPES as readonly string[]).includes(photo.type)) throw new Error('Photos must be JPEG, PNG, WebP or GIF.');
+    if (photo.size > MAX_PHOTO_BYTES) throw new Error('Photos must be 5 MB or smaller.');
+    const ext = photo.type.split('/')[1].replace('jpeg', 'jpg');
+    photoPath = `${userId}/${crypto.randomUUID()}.${ext}`;
+    const { error } = await supabase.storage.from(MEMORY_BUCKET).upload(photoPath, photo, { contentType: photo.type });
+    if (error) throw error;
+  }
+  const { data, error } = await supabase
+    .from('memories')
+    .insert({ user_id: userId, place_id: placeId, body, photo_path: photoPath })
+    .select()
+    .single();
+  if (error) {
+    if (photoPath) await supabase.storage.from(MEMORY_BUCKET).remove([photoPath]);
+    throw error;
+  }
+  return data;
+}
+
+export async function deleteMemory(memory: Memory): Promise<void> {
+  const { error } = await supabase.from('memories').delete().eq('id', memory.id);
+  if (error) throw error;
+  if (memory.photo_path) await supabase.storage.from(MEMORY_BUCKET).remove([memory.photo_path]);
 }
