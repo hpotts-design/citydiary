@@ -49,6 +49,8 @@ export type Database = {
           grid_x: number;
           /** From lat when known, otherwise from a hash of the name (lib/gridHash.ts). */
           grid_z: number;
+          /** Foursquare place id when picked from restaurant search. */
+          fsq_place_id: string | null;
           created_at: string;
         };
         Insert: {
@@ -64,6 +66,7 @@ export type Database = {
           /** Required unless lat and lng are given (a trigger then computes it). */
           grid_x?: number;
           grid_z?: number;
+          fsq_place_id?: string | null;
           created_at?: string;
         };
         Update: {
@@ -73,6 +76,7 @@ export type Database = {
           name?: string;
           cuisine?: string | null;
           neighborhood?: string | null;
+          fsq_place_id?: string | null;
           address?: string | null;
           lat?: number | null;
           lng?: number | null;

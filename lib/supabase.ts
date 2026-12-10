@@ -73,6 +73,11 @@ export interface NewSpot {
   cuisine: string | null;
   neighborhood: string | null;
   note: string | null;
+  /** From restaurant search; when given, the grid cell is computed from lat/lng. */
+  address?: string | null;
+  lat?: number | null;
+  lng?: number | null;
+  fsq_place_id?: string | null;
 }
 
 /**
@@ -83,7 +88,7 @@ export interface NewSpot {
 export async function addSpot(
   userId: string,
   spot: NewSpot,
-  cell: { grid_x: number; grid_z: number },
+  cell: { grid_x: number; grid_z: number } | null,
   score: number,
 ): Promise<{ placeId: string }> {
   const { data: place, error: placeError } = await supabase
@@ -93,8 +98,11 @@ export async function addSpot(
       name: spot.name,
       cuisine: spot.cuisine,
       neighborhood: spot.neighborhood,
-      grid_x: cell.grid_x,
-      grid_z: cell.grid_z,
+      address: spot.address ?? null,
+      lat: spot.lat ?? null,
+      lng: spot.lng ?? null,
+      fsq_place_id: spot.fsq_place_id ?? null,
+      ...(cell ?? {}),
     })
     .select('id')
     .single();
@@ -176,12 +184,22 @@ export function photoUrl(path: string): string {
 /** Add a place that holds memories (not a ranked food spot). */
 export async function addMemoryPlace(
   userId: string,
-  spot: { name: string; neighborhood: string | null },
-  cell: { grid_x: number; grid_z: number },
+  spot: { name: string; neighborhood: string | null; address?: string | null; lat?: number | null; lng?: number | null; fsq_place_id?: string | null },
+  cell: { grid_x: number; grid_z: number } | null,
 ): Promise<{ placeId: string }> {
   const { data, error } = await supabase
     .from('places')
-    .insert({ created_by: userId, kind: 'place', name: spot.name, neighborhood: spot.neighborhood, ...cell })
+    .insert({
+      created_by: userId,
+      kind: 'place',
+      name: spot.name,
+      neighborhood: spot.neighborhood,
+      address: spot.address ?? null,
+      lat: spot.lat ?? null,
+      lng: spot.lng ?? null,
+      fsq_place_id: spot.fsq_place_id ?? null,
+      ...(cell ?? {}),
+    })
     .select('id')
     .single();
   if (error) throw error;
@@ -239,4 +257,32 @@ export async function fetchTasteMatch(a: string, b: string): Promise<TasteMatchR
   } catch {
     return null;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Place search (Supabase Edge Function supabase/functions/place-search)
+// ---------------------------------------------------------------------------
+
+export interface SearchResult {
+  fsq_place_id: string;
+  name: string;
+  category: string | null;
+  address: string | null;
+  neighborhood: string | null;
+  lat: number;
+  lng: number;
+}
+
+/**
+ * Real places from Foursquare, via the place-search Edge Function (which
+ * holds the API key). Throws 'unavailable' if the function isn't deployed or
+ * has no key yet, so the form can fall back to adding a place by name.
+ */
+export async function searchPlaces(query: string, kind: 'food' | 'place', signal?: AbortSignal): Promise<SearchResult[]> {
+  const { data, error } = await supabase.functions.invoke<{ results: SearchResult[] }>('place-search', {
+    body: { query, kind },
+    signal,
+  } as Parameters<typeof supabase.functions.invoke>[1]);
+  if (error || !data) throw new Error('unavailable');
+  return data.results;
 }
