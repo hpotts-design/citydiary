@@ -92,7 +92,7 @@ export default function Home() {
         role="img"
         aria-label={`3D city of ${viewLabel}: ${entries.length} spots. Use the rankings list to explore them.`}
       >
-        {data && <CityScene entries={cityEntries} selectedId={selectedId} onSelect={setSelectedId} focusOffsetX={selectedId && wide ? FOCUS_OFFSET_PX : 0} />}
+        {data && <CityScene entries={cityEntries} selectedId={selectedId} onSelect={setSelectedId} focusOffset={{ x: selectedId && wide ? FOCUS_OFFSET_PX : 0, y: 0 }} />}
         {!data && !error && <p className="scene__loading">Loading spots…</p>}
       </div>
 

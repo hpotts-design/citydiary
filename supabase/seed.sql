@@ -4,6 +4,8 @@
 -- each user. They each rank 7 places and 4 overlap (Katz's, Joe's, Los Tacos
 -- No. 1, Superiority Burger), in a different order.
 --
+-- Also two non-food places (Brooklyn Bridge, Bethesda Terrace) and a few memories.
+--
 -- Safe to run more than once. Runs automatically on `supabase db reset`
 -- (local); for the hosted project, run it in the SQL Editor after 001_init.sql.
 --
@@ -101,3 +103,27 @@ values
   ('bbbbbbbb-0000-4000-8000-000000000002', 'cccccccc-0000-4000-8000-000000000001', 2),
   ('bbbbbbbb-0000-4000-8000-000000000002', 'cccccccc-0000-4000-8000-000000000009', 1)
 on conflict (user_id, place_id) do update set score = excluded.score;
+
+-- ---------------------------------------------------------------------------
+-- Memories (003): two non-food places and a few notes
+-- ---------------------------------------------------------------------------
+
+insert into public.places (id, created_by, kind, name, neighborhood, address, lat, lng)
+values
+  ('cccccccc-0000-4000-8000-000000000101', 'bbbbbbbb-0000-4000-8000-000000000002', 'place',
+   'Brooklyn Bridge', 'Financial District', 'Brooklyn Bridge, New York, NY', 40.70610, -73.99690),
+  ('cccccccc-0000-4000-8000-000000000102', 'aaaaaaaa-0000-4000-8000-000000000001', 'place',
+   'Bethesda Terrace', 'Central Park', 'Central Park, New York, NY', 40.77400, -73.97080)
+on conflict (id) do nothing;
+
+insert into public.memories (id, user_id, place_id, body, created_at)
+values
+  ('dddddddd-0000-4000-8000-000000000001', 'bbbbbbbb-0000-4000-8000-000000000002', 'cccccccc-0000-4000-8000-000000000101',
+   'Walked across at sunrise with Alex. Bagels on the Brooklyn side after.', now() - interval '20 days'),
+  ('dddddddd-0000-4000-8000-000000000002', 'aaaaaaaa-0000-4000-8000-000000000001', 'cccccccc-0000-4000-8000-000000000102',
+   'Saxophone player under the arcade on our first Sunday in the city.', now() - interval '12 days'),
+  ('dddddddd-0000-4000-8000-000000000003', 'aaaaaaaa-0000-4000-8000-000000000001', 'cccccccc-0000-4000-8000-000000000001',
+   'Pastrami on rye, split with Sam. Keep the ticket or they charge you.', now() - interval '5 days'),
+  ('dddddddd-0000-4000-8000-000000000004', 'bbbbbbbb-0000-4000-8000-000000000002', 'cccccccc-0000-4000-8000-000000000001',
+   'Too crowded at noon. Go before 11.', now() - interval '3 days')
+on conflict (id) do nothing;

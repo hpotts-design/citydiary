@@ -1,8 +1,9 @@
 // Deterministic grid cell for a spot added by name (no coordinates).
 //
 // The name is normalized and hashed (FNV-1a, 32-bit) to a starting cell in
-// HASH_AREA. If that cell is taken, it steps to the next cell in row order,
-// wrapping around, until it finds an open one. The same name and the same
+// HASH_AREA. If that cell is taken (or not allowed, e.g. water or a park),
+// it steps to the next cell in row order, wrapping around, until it finds an
+// open one. The same name and the same
 // occupied cells always give the same result.
 
 export interface GridCell {
@@ -26,7 +27,11 @@ export function fnv1a32(text: string): number {
   return hash >>> 0;
 }
 
-export function gridCellForName(name: string, occupied: Iterable<GridCell>): GridCell {
+export function gridCellForName(
+  name: string,
+  occupied: Iterable<GridCell>,
+  isAllowed: (gridX: number, gridZ: number) => boolean = () => true,
+): GridCell {
   const width = HASH_AREA.maxX - HASH_AREA.minX + 1;
   const depth = HASH_AREA.maxZ - HASH_AREA.minZ + 1;
   const total = width * depth;
@@ -37,7 +42,7 @@ export function gridCellForName(name: string, occupied: Iterable<GridCell>): Gri
   for (let i = 0; i < total; i++) {
     const index = (start + i) % total;
     const cell = { grid_x: HASH_AREA.minX + (index % width), grid_z: HASH_AREA.minZ + Math.floor(index / width) };
-    if (!taken.has(`${cell.grid_x},${cell.grid_z}`)) return cell;
+    if (!taken.has(`${cell.grid_x},${cell.grid_z}`) && isAllowed(cell.grid_x, cell.grid_z)) return cell;
   }
   throw new Error('No open grid cells left in HASH_AREA.');
 }

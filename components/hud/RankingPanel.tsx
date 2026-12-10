@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { EVERYONE, type ListEntry, type ViewKey } from '../../lib/cityViews';
-import type { Profile } from '../../types/crumbtrail';
+import type { Profile } from '../../types/citydiary';
 import { CUISINE_STYLES, cuisineCategory, cuisineStyle, type CuisineCategory } from '../city/cuisine';
 import { TIER_LABELS, tierForRank } from '../city/RestaurantBuilding';
 import { ChevronDownIcon } from './icons';

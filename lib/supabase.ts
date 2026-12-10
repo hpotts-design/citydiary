@@ -1,5 +1,5 @@
 import { createClient, type RealtimePostgresChangesPayload } from '@supabase/supabase-js';
-import type { Database, RankedPlace, Ranking } from '../types/crumbtrail';
+import type { Database, RankedPlace, Ranking } from '../types/citydiary';
 
 // NEXT_PUBLIC_ values are inlined into the browser bundle by Next.js.
 // Only the publishable (anon) key belongs here; RLS protects the data.

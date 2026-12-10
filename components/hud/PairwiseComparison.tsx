@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { usePairwiseRanker, type Placement } from '../../hooks/usePairwiseRanker';
-import type { Place } from '../../types/crumbtrail';
+import type { Place } from '../../types/citydiary';
 import { cuisineStyle } from '../city/cuisine';
 import { UndoIcon } from './icons';
 

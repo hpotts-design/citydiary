@@ -1,4 +1,4 @@
-// Types for the CrumbTrail schema (supabase/migrations/001_init.sql).
+// Types for the CityDiary schema (supabase/migrations/001-003).
 // Database follows the shape `supabase gen types typescript` produces, so the
 // typed client in lib/supabase.ts checks table names, columns and joins.
 // Regenerate or update this file whenever a migration changes a table.
@@ -36,6 +36,8 @@ export type Database = {
         Row: {
           id: string;
           created_by: string | null;
+          /** 'food' = ranked restaurant, 'place' = anywhere with memories. */
+          kind: 'food' | 'place';
           name: string;
           cuisine: string | null;
           neighborhood: string | null;
@@ -52,6 +54,7 @@ export type Database = {
         Insert: {
           id?: string;
           created_by?: string | null;
+          kind?: 'food' | 'place';
           name: string;
           cuisine?: string | null;
           neighborhood?: string | null;
@@ -66,6 +69,7 @@ export type Database = {
         Update: {
           id?: string;
           created_by?: string | null;
+          kind?: 'food' | 'place';
           name?: string;
           cuisine?: string | null;
           neighborhood?: string | null;
@@ -132,6 +136,49 @@ export type Database = {
           },
         ];
       };
+      memories: {
+        Row: {
+          id: string;
+          user_id: string;
+          place_id: string;
+          body: string | null;
+          /** "<user id>/<file>" in the public memories storage bucket. */
+          photo_path: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          place_id: string;
+          body?: string | null;
+          photo_path?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          place_id?: string;
+          body?: string | null;
+          photo_path?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'memories_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'memories_place_id_fkey';
+            columns: ['place_id'];
+            isOneToOne: false;
+            referencedRelation: 'places';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
     };
     Views: { [_ in never]: never };
     Functions: { [_ in never]: never };
@@ -148,6 +195,7 @@ export type TableUpdate<T extends keyof PublicTables> = PublicTables[T]['Update'
 export type Profile = TableRow<'profiles'>;
 export type Place = TableRow<'places'>;
 export type Ranking = TableRow<'rankings'>;
+export type Memory = TableRow<'memories'>;
 
 /** A place in one user's list, with that user's score. Sort by score descending. */
 export interface RankedPlace extends Place {

@@ -4,7 +4,7 @@ import { useCallback, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { Placement } from '../../hooks/usePairwiseRanker';
 import { gridCellForName, normalizeSpotName } from '../../lib/gridHash';
 import { addSpot, saveRanking, saveScores, updateNote } from '../../lib/supabase';
-import type { Place } from '../../types/crumbtrail';
+import type { Place } from '../../types/citydiary';
 import { CloseIcon } from './icons';
 import { PairwiseComparison, type RankedSpot, type SpotSummary } from './PairwiseComparison';
 import { useDialogFocus } from './useDialogFocus';

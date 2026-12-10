@@ -1,4 +1,4 @@
-import type { Place, Profile, Ranking } from '../types/crumbtrail';
+import type { Place, Profile, Ranking } from '../types/citydiary';
 
 export interface CityData {
   profiles: Profile[];
