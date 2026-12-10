@@ -40,11 +40,12 @@ export type Database = {
           cuisine: string | null;
           neighborhood: string | null;
           address: string | null;
-          lat: number;
-          lng: number;
-          /** Generated from lng; see NYC_GRID. */
+          /** Null for spots added in the app without coordinates. */
+          lat: number | null;
+          lng: number | null;
+          /** From lng when known, otherwise from a hash of the name (lib/gridHash.ts). */
           grid_x: number;
-          /** Generated from lat; see NYC_GRID. */
+          /** From lat when known, otherwise from a hash of the name (lib/gridHash.ts). */
           grid_z: number;
           created_at: string;
         };
@@ -55,10 +56,11 @@ export type Database = {
           cuisine?: string | null;
           neighborhood?: string | null;
           address?: string | null;
-          lat: number;
-          lng: number;
-          grid_x?: never;
-          grid_z?: never;
+          lat?: number | null;
+          lng?: number | null;
+          /** Required unless lat and lng are given (a trigger then computes it). */
+          grid_x?: number;
+          grid_z?: number;
           created_at?: string;
         };
         Update: {
@@ -68,10 +70,10 @@ export type Database = {
           cuisine?: string | null;
           neighborhood?: string | null;
           address?: string | null;
-          lat?: number;
-          lng?: number;
-          grid_x?: never;
-          grid_z?: never;
+          lat?: number | null;
+          lng?: number | null;
+          grid_x?: number;
+          grid_z?: number;
           created_at?: string;
         };
         Relationships: [
@@ -154,7 +156,7 @@ export interface RankedPlace extends Place {
 }
 
 /**
- * NYC grid. Must match the generated grid_x / grid_z columns in 001_init.sql.
+ * NYC grid. Must match places_fill_grid() in 002_hashed_grid_cells.sql.
  * x grows west to east, z grows north to south; each cell is about 170 m x 167 m.
  */
 export const NYC_GRID = {
