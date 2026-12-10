@@ -216,3 +216,27 @@ export async function deleteMemory(memory: Memory): Promise<void> {
   if (error) throw error;
   if (memory.photo_path) await supabase.storage.from(MEMORY_BUCKET).remove([memory.photo_path]);
 }
+
+// ---------------------------------------------------------------------------
+// Taste match (Supabase Edge Function supabase/functions/taste-match)
+// ---------------------------------------------------------------------------
+
+export interface TasteMatchResult {
+  percent: number | null;
+  shared: number;
+}
+
+/**
+ * Asks the taste-match Edge Function how alike two people's rankings are.
+ * Returns null if the function can't be reached (not deployed yet, offline),
+ * so the caller can fall back to computing it in the browser.
+ */
+export async function fetchTasteMatch(a: string, b: string): Promise<TasteMatchResult | null> {
+  try {
+    const { data, error } = await supabase.functions.invoke<TasteMatchResult>('taste-match', { body: { a, b } });
+    if (error || !data) return null;
+    return { percent: data.percent, shared: data.shared };
+  } catch {
+    return null;
+  }
+}
