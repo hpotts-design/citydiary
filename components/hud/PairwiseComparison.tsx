@@ -3,7 +3,8 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { usePairwiseRanker, type Placement } from '../../hooks/usePairwiseRanker';
 import type { Place } from '../../types/citydiary';
-import { cuisineStyle } from '../city/cuisine';
+import { cuisineStyle } from '../map/cuisine';
+import { sounds } from '../../lib/sound';
 import { UndoIcon } from './icons';
 
 export interface RankedSpot {
@@ -150,7 +151,10 @@ function ChoiceCard({
     <button
       type="button"
       className="choice"
-      onClick={onPick}
+      onClick={() => {
+        sounds.choose();
+        onPick();
+      }}
       data-autofocus={autoFocus ? '' : undefined}
       aria-keyshortcuts={shortcut === 'Left arrow' ? 'ArrowLeft' : 'ArrowRight'}
     >

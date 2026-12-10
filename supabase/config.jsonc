@@ -6,7 +6,7 @@
   // working directory name when running `supabase init`.
   "project_id": "citydiary",
 
-  // Edge Functions. Neither needs a signed-in user: taste-match reads public
+  // Edge Functions. Gateway JWT checks are off for both: taste-match reads public
   // rankings, and place-search checks the user itself (the app's publishable
   // key is not a JWT, so verify_jwt is off).
   "functions": {
