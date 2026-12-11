@@ -14,3 +14,8 @@ Thumbs.db
 *:Zone.Identifier
 *.tsbuildinfo
 next-env.d.ts
+
+.vercel
+
+.vercel
+.env*
