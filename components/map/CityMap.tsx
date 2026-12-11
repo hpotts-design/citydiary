@@ -262,6 +262,10 @@ export function CityMap({ spots, selectedId, onSelect, padding, homeSignal, nort
         latest.current.onSelect(id);
       });
       const marker = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(posOf(spot)).addTo(map);
+      // The list is the keyboard and screen-reader route to every place; keep map labels out of the tab order.
+      el.removeAttribute('aria-label');
+      el.removeAttribute('role');
+      el.setAttribute('tabindex', '-1');
       markers.current.set(id, { marker, el, spot, key });
     }
     for (const [id, entry] of markers.current) {
