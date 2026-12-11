@@ -42,12 +42,13 @@ export function tierForRank(rank: number): Tier {
 
 /** Tower height in meters. Tall enough to stand out over Midtown at a glance. */
 export function heightForRank(rank: number): number {
-  if (rank <= 3) return [300, 260, 230][rank - 1];
-  if (rank <= 10) return 170 - (rank - 4) * 12;
-  return 45;
+  if (rank <= 3) return [420, 370, 330][rank - 1];
+  if (rank <= 10) return 240 - (rank - 4) * 14;
+  return 70;
 }
 
-const HALF_SIZE: Record<Tier, number> = { flagship: 24, storefront: 19, cart: 12 };
+/** Half the footprint width in meters: chunky enough to read from the overview. */
+const HALF_SIZE: Record<Tier, number> = { flagship: 46, storefront: 36, cart: 24 };
 
 export const COMPARE_COLORS = { you: '#2563EB', friend: '#DB2777' } as const;
 export const SELECTED_COLOR = '#15803D';
@@ -84,6 +85,50 @@ function offset([lng, lat]: [number, number], eastM: number, northM: number): [n
   return [lng + eastM / (111_320 * Math.cos((lat * Math.PI) / 180)), lat + northM / 111_320];
 }
 
+/**
+ * Where each spot is drawn. Towers whose footprints would touch are nudged
+ * apart (better-ranked spots stay put), so neighbors a block apart stay two
+ * towers. Same input, same result.
+ */
+export function layoutPositions(spots: readonly MapSpot[]): Map<string, [number, number]> {
+  const ordered = [...spots].sort(
+    (a, b) => (a.rank ?? 999) - (b.rank ?? 999) || a.place.id.localeCompare(b.place.id),
+  );
+  const placed: Array<{ id: string; x: number; y: number; r: number }> = [];
+  const out = new Map<string, [number, number]>();
+  for (const spot of ordered) {
+    const [lng0, lat0] = lngLatOf(spot.place);
+    const kx = 111_320 * Math.cos((lat0 * Math.PI) / 180);
+    const r = spot.place.kind === 'food' && spot.rank !== null ? HALF_SIZE[tierForRank(spot.rank)] * 1.3 : 30;
+    let x = lng0 * kx;
+    let y = lat0 * 111_320;
+    for (let pass = 0; pass < 30; pass++) {
+      let moved = false;
+      for (const o of placed) {
+        const dx = x - o.x;
+        const dy = y - o.y;
+        const d = Math.hypot(dx, dy);
+        const need = r + o.r + 12;
+        if (d >= need) continue;
+        const angle = d > 1e-6 ? Math.atan2(dy, dx) : (hash(spot.place.id) % 360) * (Math.PI / 180);
+        x = o.x + Math.cos(angle) * need;
+        y = o.y + Math.sin(angle) * need;
+        moved = true;
+      }
+      if (!moved) break;
+    }
+    placed.push({ id: spot.place.id, x, y, r });
+    out.set(spot.place.id, [x / kx, y / 111_320]);
+  }
+  return out;
+}
+
+function hash(text: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619) >>> 0;
+  return h;
+}
+
 export interface SpotGeo {
   towers: FeatureCollection;
   beacons: FeatureCollection;
@@ -91,14 +136,19 @@ export interface SpotGeo {
 }
 
 /** heights: current (animated) height per place id, in meters. */
-export function spotGeo(spots: readonly MapSpot[], heights: ReadonlyMap<string, number>, selectedId: string | null): SpotGeo {
+export function spotGeo(
+  spots: readonly MapSpot[],
+  heights: ReadonlyMap<string, number>,
+  selectedId: string | null,
+  positions: ReadonlyMap<string, [number, number]>,
+): SpotGeo {
   const towers: Feature[] = [];
   const beacons: Feature[] = [];
   const rings: Feature[] = [];
 
   for (const spot of spots) {
     if (spot.place.kind !== 'food' || spot.rank === null) continue;
-    const center = lngLatOf(spot.place);
+    const center = positions.get(spot.place.id) ?? lngLatOf(spot.place);
     const tier = tierForRank(spot.rank);
     const h = heights.get(spot.place.id) ?? 0;
     const color = spot.variant === 'blueprint' ? COMPARE_COLORS.friend : cuisineStyle(spot.place.cuisine).base;
@@ -110,7 +160,7 @@ export function spotGeo(spots: readonly MapSpot[], heights: ReadonlyMap<string, 
     });
     if (spot.variant === 'consensus' && h > 1) {
       // Dual-color beacon: two light columns rising from the roof.
-      const rise = 140 + (h / 300) * 80;
+      const rise = 200 + (h / 420) * 120;
       for (const [side, c] of [
         [-1, COMPARE_COLORS.you],
         [1, COMPARE_COLORS.friend],
@@ -118,7 +168,7 @@ export function spotGeo(spots: readonly MapSpot[], heights: ReadonlyMap<string, 
         beacons.push({
           type: 'Feature',
           properties: { color: c, base: h, top: h + rise },
-          geometry: { type: 'Polygon', coordinates: [footprint(offset(center, side * 7, 0), 4)] },
+          geometry: { type: 'Polygon', coordinates: [footprint(offset(center, side * 12, 0), 7)] },
         });
       }
     }
@@ -126,7 +176,7 @@ export function spotGeo(spots: readonly MapSpot[], heights: ReadonlyMap<string, 
       rings.push({
         type: 'Feature',
         properties: {},
-        geometry: { type: 'Polygon', coordinates: [footprint(center, HALF_SIZE[tier] + 14)] },
+        geometry: { type: 'Polygon', coordinates: [footprint(center, HALF_SIZE[tier] + 22)] },
       });
     }
   }

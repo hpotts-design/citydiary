@@ -3,12 +3,12 @@
 import maplibregl, { type GeoJSONSource, type Map as MapLibreMap, type PaddingOptions } from 'maplibre-gl';
 import type { FeatureCollection } from 'geojson';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useReducedMotion } from './useReducedMotion';
 import { cuisineStyle } from './cuisine';
 import { avatarColor, initials } from '../../lib/people';
 import { loadCityStyle } from './mapStyle';
-import { GRID_BEARING, MEMORY_COLOR, SELECTED_COLOR, heightForRank, lngLatOf, spotGeo, type MapSpot } from './spots';
+import { GRID_BEARING, MEMORY_COLOR, SELECTED_COLOR, heightForRank, layoutPositions, lngLatOf, spotGeo, type MapSpot } from './spots';
 
 // The real New York map (MapLibre + OpenStreetMap via OpenFreeMap) with the
 // diary drawn on top:
@@ -34,7 +34,10 @@ export interface CityMapProps {
   compassRef?: RefObject<HTMLElement | null>;
 }
 
-const HOME_PITCH = 55;
+const HOME_PITCH = 60;
+/** The overview never zooms out past this: 3D buildings only load from zoom 13, and towers stay readable. */
+const HOME_MIN_ZOOM = 13.05;
+const HOME_MAX_ZOOM = 13.8;
 const MIN_GAP = 6;
 
 interface MarkerEntry {
@@ -59,6 +62,12 @@ export function CityMap({ spots, selectedId, onSelect, padding, homeSignal, nort
   });
 
   const heights = useRef(new Map<string, number>());
+  const positions = useMemo(() => layoutPositions(spots), [spots]);
+  const positionsRef = useRef(positions);
+  useEffect(() => {
+    positionsRef.current = positions;
+  }, [positions]);
+  const posOf = (spot: MapSpot) => positionsRef.current.get(spot.place.id) ?? lngLatOf(spot.place);
   const markers = useRef(new Map<string, MarkerEntry>());
   const frame = useRef<number | null>(null);
   const placeCallouts = useRef<() => void>(() => {});
@@ -90,6 +99,7 @@ export function CityMap({ spots, selectedId, onSelect, padding, homeSignal, nort
           canvasContextAttributes: { antialias: true },
         });
         mapRef.current = map;
+        if (process.env.NODE_ENV !== 'production') (window as unknown as { __cityMap?: MapLibreMap }).__cityMap = map;
         map.addControl(
           new maplibregl.AttributionControl({ compact: true, customAttribution: '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>' }),
           'bottom-left',
@@ -204,7 +214,7 @@ export function CityMap({ spots, selectedId, onSelect, padding, homeSignal, nort
       const kept: DOMRect[] = [];
       for (const entry of entries) {
         const { spot, el, marker } = entry;
-        const [lng, lat] = lngLatOf(spot.place);
+        const [lng, lat] = posOf(spot);
         // Lift the callout to the top of the tower.
         const metersPerPx = (40_075_016.686 * Math.cos((lat * Math.PI) / 180)) / (512 * 2 ** zoom);
         const towerPx = spot.place.kind === 'food' ? ((heights.current.get(spot.place.id) ?? 0) / metersPerPx) * Math.sin(pitch) : 0;
@@ -242,6 +252,7 @@ export function CityMap({ spots, selectedId, onSelect, padding, homeSignal, nort
       const existing = markers.current.get(id);
       if (existing && existing.key === key) {
         existing.spot = spot;
+        existing.marker.setLngLat(posOf(spot));
         continue;
       }
       existing?.marker.remove();
@@ -250,7 +261,7 @@ export function CityMap({ spots, selectedId, onSelect, padding, homeSignal, nort
         e.stopPropagation();
         latest.current.onSelect(id);
       });
-      const marker = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(lngLatOf(spot.place)).addTo(map);
+      const marker = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(posOf(spot)).addTo(map);
       markers.current.set(id, { marker, el, spot, key });
     }
     for (const [id, entry] of markers.current) {
@@ -266,7 +277,7 @@ export function CityMap({ spots, selectedId, onSelect, padding, homeSignal, nort
     for (const id of [...heights.current.keys()]) if (!targets.has(id)) heights.current.delete(id);
 
     const draw = () => {
-      const geo = spotGeo(latest.current.spots, heights.current, latest.current.selectedId);
+      const geo = spotGeo(latest.current.spots, heights.current, latest.current.selectedId, positionsRef.current);
       (map.getSource('cd-towers') as GeoJSONSource | undefined)?.setData(geo.towers);
       (map.getSource('cd-beacons') as GeoJSONSource | undefined)?.setData(geo.beacons);
       (map.getSource('cd-rings') as GeoJSONSource | undefined)?.setData(geo.rings);
@@ -304,7 +315,7 @@ export function CityMap({ spots, selectedId, onSelect, padding, homeSignal, nort
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
-    const geo = spotGeo(spots, heights.current, selectedId);
+    const geo = spotGeo(spots, heights.current, selectedId, positionsRef.current);
     (map.getSource('cd-rings') as GeoJSONSource | undefined)?.setData(geo.rings);
     placeCallouts.current();
   }, [selectedId, spots, ready]);
@@ -317,7 +328,7 @@ export function CityMap({ spots, selectedId, onSelect, padding, homeSignal, nort
     const spot = spots.find((s) => s.place.id === selectedId);
     const duration = reducedMotion ? 0 : 900;
     if (spot) {
-      map.easeTo({ center: lngLatOf(spot.place), zoom: Math.max(map.getZoom(), 15.2), padding, duration });
+      map.easeTo({ center: posOf(spot), zoom: Math.max(map.getZoom(), 14.6), padding, duration });
     } else {
       map.easeTo({ padding, duration: reducedMotion ? 0 : 300 });
     }
@@ -367,12 +378,14 @@ function flyHome(map: MapLibreMap, spots: readonly MapSpot[], padding: PaddingOp
   const lngs = points.map((p) => p[0]).sort((a, b) => a - b);
   const lats = points.map((p) => p[1]).sort((a, b) => a - b);
   const q = (v: number[], f: number) => v[Math.min(v.length - 1, Math.max(0, Math.round((v.length - 1) * f)))];
-  // The middle 80% of spots, so one far-off place doesn't zoom out the city.
-  const bounds = new maplibregl.LngLatBounds([q(lngs, 0.1), q(lats, 0.1)], [q(lngs, 0.9), q(lats, 0.9)]);
+  // Frame the middle 70% of the spots (where most of them cluster), centered
+  // on the median, so far-off places don't shrink the city to a flat map.
+  // Pan or zoom out to see the rest.
+  const bounds = new maplibregl.LngLatBounds([q(lngs, 0.15), q(lats, 0.15)], [q(lngs, 0.85), q(lats, 0.85)]);
   map.setPadding(padding);
-  const cam = map.cameraForBounds(bounds, { padding: 70, bearing: GRID_BEARING, maxZoom: 14.5 });
-  if (!cam) return;
-  const target = { center: cam.center, zoom: Math.min(14.5, (cam.zoom ?? 13) - 0.2), bearing: GRID_BEARING, pitch: HOME_PITCH };
+  const cam = map.cameraForBounds(bounds, { padding: 40, bearing: GRID_BEARING, maxZoom: HOME_MAX_ZOOM });
+  const zoom = Math.min(HOME_MAX_ZOOM, Math.max(HOME_MIN_ZOOM, (cam?.zoom ?? HOME_MIN_ZOOM) + 0.1));
+  const target = { center: [q(lngs, 0.5), q(lats, 0.5)] as [number, number], zoom, bearing: GRID_BEARING, pitch: HOME_PITCH };
   if (animate) map.flyTo({ ...target, duration: 1200, essential: true });
   else map.jumpTo(target);
 }
