@@ -31,10 +31,14 @@ interface TopBarProps {
 export function TopBar(props: TopBarProps) {
   const { profiles, userId, view, onViewChange, showChips } = props;
   const muted = useMuted();
+  // Everyone and You as chips; everyone else in one picker, so the bar
+  // stays the same size however many friends there are.
   const views: Array<{ key: ViewKey; label: string }> = [
     { key: EVERYONE, label: 'Everyone' },
-    ...profiles.map((p) => ({ key: p.id, label: p.id === userId ? 'You' : p.display_name })),
+    ...(userId && profiles.some((p) => p.id === userId) ? [{ key: userId, label: 'You' }] : []),
   ];
+  const friends = profiles.filter((p) => p.id !== userId);
+  const friendSelected = friends.some((p) => p.id === view);
 
   return (
     <header className="topbar">
@@ -61,6 +65,29 @@ export function TopBar(props: TopBarProps) {
               {v.label}
             </button>
           ))}
+          {friends.length > 0 && (
+            <label className={`chip chip--select${friendSelected ? ' is-selected' : ''}`}>
+              <span className="sr-only">Show a friend's places</span>
+              <select
+                value={friendSelected ? view : ''}
+                onChange={(e) => {
+                  if (!e.target.value) return;
+                  sounds.click();
+                  onViewChange(e.target.value);
+                }}
+              >
+                <option value="" disabled>
+                  Friends
+                </option>
+                {friends.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.display_name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDownIcon size={16} />
+            </label>
+          )}
         </nav>
       )}
 
